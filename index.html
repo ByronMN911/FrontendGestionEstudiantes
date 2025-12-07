@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<!--
+Autor: Byron Melo
+Fecha: 06/12/2025
+Versión: 1.0
+Descripción: Archivo principal de la interfaz del Sistema de Gestión de Estudiantes. Contiene el maquetado, componentes de búsqueda, CRUD y listado, integrados con Vue 3 y Axios.
+-->
+<html lang="es">
+<head>
+    <!-- Configuración estándar del documento -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Gestión de Estudiantes</title>
+
+    <!-- Inclusión de Bootstrap 5 para estilos y componentes UI -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <!-- Iconografía Font Awesome para botones y títulos -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
+
+    <!-- Archivo de estilos personalizados -->
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+
+<body>
+<!-- Contenedor principal de la aplicación Vue -->
+<div id="app" class="container mt-4">
+
+    <!-- Título principal del sistema -->
+    <h2 class="text-center mb-4">
+        <i class="fa fa-university" aria-hidden="true"></i> Sistema de Gestión de Estudiantes
+    </h2>
+
+    <!-- Sección de búsqueda por ID (utiliza endpoint GET /{id}) -->
+    <div class="card mb-4 border-info">
+        <div class="card-header bg-info text-dark">
+            <h5 class="mb-0"><i class="fa fa-search"></i> Buscar por ID </h5>
+        </div>
+
+        <div class="card-body">
+            <!-- Input para ingresar ID y ejecutar búsqueda -->
+            <div class="input-group mb-3">
+                <span class="input-group-text">ID Estudiante:</span>
+                <input type="number" class="form-control" v-model="busquedaId" placeholder="Ingresa el ID (ej: 1)">
+                <button class="btn btn-info" type="button" @click="buscarPorId">
+                    <i class="fa fa-search"></i> Buscar
+                </button>
+            </div>
+
+            <!-- Alertas dinámicas según resultado de búsqueda -->
+            <div v-if="estudianteEncontrado" class="alert alert-success">
+                <strong><i class="fa fa-check-circle"></i> ¡Encontrado!</strong><br>
+                Nombre: {{ estudianteEncontrado.nombre }} <br>
+                Cédula: {{ estudianteEncontrado.cedula }} <br>
+                Correo: {{ estudianteEncontrado.correo }}
+            </div>
+
+            <div v-if="errorBusqueda" class="alert alert-danger">
+                <i class="fa fa-times-circle"></i> Estudiante no encontrado con ese ID.
+            </div>
+        </div>
+    </div>
+
+    <!-- Layout de dos columnas: formulario y listado -->
+    <div class="row">
+        <!-- Columna izquierda: formulario de creación/edición -->
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-header">
+                    <!-- Título dinámico según modo (crear/editar) -->
+                    <h5 class="mb-0">
+                        <i :class="editando ? 'fa fa-pencil' : 'fa fa-user-plus'"></i>
+                        {{ editando ? 'Editar Estudiante' : 'Nuevo Estudiante' }}
+                    </h5>
+                </div>
+
+                <div class="card-body">
+                    <!-- Formulario controlado por Vue -->
+                    <form @submit.prevent="guardarEstudiante">
+                        <!-- Campo de cédula (bloqueado en modo edición) -->
+                        <div class="mb-3">
+                            <label class="form-label">Cédula</label>
+                            <input type="text" v-model="form.cedula" class="form-control" maxlength="10"
+                                   :disabled="editando" required placeholder="Ej: 1717171717">
+                        </div>
+
+                        <!-- Campo nombre -->
+                        <div class="mb-3">
+                            <label class="form-label">Nombre Completo</label>
+                            <input type="text" v-model="form.nombre" class="form-control" required>
+                        </div>
+
+                        <!-- Campo correo -->
+                        <div class="mb-3">
+                            <label class="form-label">Correo Electrónico</label>
+                            <input type="email" v-model="form.correo" class="form-control" required>
+                        </div>
+
+                        <!-- Campo edad -->
+                        <div class="mb-3">
+                            <label class="form-label">Edad</label>
+                            <input type="number" v-model="form.edad" class="form-control" required min="17" max="100">
+                        </div>
+
+                        <!-- Botones de acción del formulario -->
+                        <div class="d-grid gap-2">
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fa fa-floppy-o"></i> {{ editando ? 'Actualizar' : 'Guardar' }}
+                            </button>
+
+                            <!-- Botón de cancelar solo visible en modo edición -->
+                            <button type="button" class="btn btn-secondary" v-if="editando" @click="limpiarFormulario">
+                                <i class="fa fa-times"></i> Cancelar
+                            </button>
+                        </div>
+                    </form>
+
+                    <!-- Mensajes de confirmación de operaciones CRUD -->
+                    <div v-if="mensaje" :class="['alert mt-3', tipoAlerta]" role="alert">
+                        {{ mensaje }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Columna derecha: listado de estudiantes -->
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header bg-dark">
+                    <h5 class="mb-0"><i class="fa fa-list"></i> Listado de Estudiantes</h5>
+                </div>
+
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <!-- Tabla dinámica generada con Vue -->
+                        <table class="table table-hover table-bordered">
+                            <thead class="table-light">
+                            <tr>
+                                <th>ID</th>
+                                <th>Cédula</th>
+                                <th>Nombre</th>
+                                <th>Correo</th>
+                                <th>Edad</th>
+                                <th>Estado</th>
+                                <th>Acciones</th>
+                            </tr>
+                            </thead>
+
+                            <tbody>
+                            <!-- Renderizado con v-for para cada estudiante -->
+                            <tr v-for="est in estudiantes" :key="est.id">
+                                <td>{{ est.id }}</td>
+                                <td>{{ est.cedula }}</td>
+                                <td>{{ est.nombre }}</td>
+                                <td>{{ est.correo }}</td>
+                                <td>{{ est.edad }}</td>
+
+                                <!-- Indicador visual del estado del estudiante -->
+                                <td>
+                                    <span :class="['badge', est.estado == 1 ? 'bg-success' : 'bg-danger']">
+                                        {{ est.estado == 1 ? 'Activo' : 'Inactivo' }}
+                                    </span>
+                                </td>
+
+                                <!-- Botones de acciones CRUD -->
+                                <td>
+                                    <!-- Editar -->
+                                    <button class="btn btn-sm btn-warning btn-action" @click="cargarParaEditar(est)" title="Editar">
+                                        <i class="fa fa-pencil-square-o"></i>
+                                    </button>
+
+                                    <!-- Activar / Desactivar según estado actual -->
+                                    <button v-if="est.estado == 1" class="btn btn-sm btn-danger" @click="cambiarEstado(est.id, 0)" title="Desactivar">
+                                        <i class="fa fa-toggle-on"></i>
+                                    </button>
+                                    <button v-else class="btn btn-sm btn-success" @click="cambiarEstado(est.id, 1)" title="Activar">
+                                        <i class="fa fa-toggle-off"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Dependencias de Vue 3 y Axios para el consumo de la API REST -->
+<script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+
+<!-- Lógica de la aplicación (componentes, métodos y consumo del backend) -->
+<script src="js/app.js"></script>
+
+</body>
+</html>
